@@ -24,7 +24,6 @@ pub fn verify_channel_proof(
 mod tests {
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
-    use rand::rngs::OsRng;
     use sha2::{Digest, Sha256};
 
     #[test]
@@ -37,7 +36,7 @@ mod tests {
 
     #[test]
     fn verify_channel_proof_rejects_invalid_signature_length() {
-        let signer = SigningKey::generate(&mut OsRng);
+        let signer = SigningKey::generate(&mut rand::rng());
         let pubkey = signer.verifying_key().to_bytes();
         let token = [1u8; 32];
         assert!(verify_channel_proof(&pubkey, &token, &[1, 2, 3]).is_err());
@@ -45,7 +44,7 @@ mod tests {
 
     #[test]
     fn verify_channel_proof_accepts_valid_signature() {
-        let signer = SigningKey::generate(&mut OsRng);
+        let signer = SigningKey::generate(&mut rand::rng());
         let pubkey = signer.verifying_key().to_bytes();
         let token = [7u8; 32];
         let hash = Sha256::digest(token);

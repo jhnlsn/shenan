@@ -21,8 +21,8 @@ pub fn ed25519_pub_to_x25519(verifying_key: &VerifyingKey) -> X25519PublicKey {
 /// Convert an Ed25519 private key to X25519 (Curve25519 scalar).
 ///
 /// Takes SHA-512 of the seed, clamps the lower 32 bytes per RFC 7748.
-pub fn ed25519_priv_to_x25519(signing_key: &SigningKey) -> Zeroizing<X25519StaticSecret> {
-    let seed = signing_key.to_bytes();
+pub fn ed25519_priv_to_x25519(signing_key: &SigningKey) -> X25519StaticSecret {
+    let seed = signing_key.as_bytes();
     let hash = Sha512::digest(seed);
 
     let mut scalar = Zeroizing::new([0u8; 32]);
@@ -32,7 +32,7 @@ pub fn ed25519_priv_to_x25519(signing_key: &SigningKey) -> Zeroizing<X25519Stati
     scalar[31] &= 127;
     scalar[31] |= 64;
 
-    Zeroizing::new(X25519StaticSecret::from(*scalar))
+    X25519StaticSecret::from(*scalar)
 }
 
 /// Perform X25519 Diffie-Hellman key agreement.
@@ -44,13 +44,12 @@ pub fn dh(my_private: &X25519StaticSecret, their_public: &X25519PublicKey) -> Ze
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::rngs::OsRng;
 
     #[test]
     fn dh_symmetric() {
         // Both parties derive the same shared secret
-        let alice_ed = SigningKey::generate(&mut OsRng);
-        let bob_ed = SigningKey::generate(&mut OsRng);
+        let alice_ed = SigningKey::generate(&mut rand::rng());
+        let bob_ed = SigningKey::generate(&mut rand::rng());
 
         let alice_x_priv = ed25519_priv_to_x25519(&alice_ed);
         let bob_x_priv = ed25519_priv_to_x25519(&bob_ed);
@@ -66,9 +65,9 @@ mod tests {
 
     #[test]
     fn different_keys_different_secret() {
-        let alice_ed = SigningKey::generate(&mut OsRng);
-        let bob_ed = SigningKey::generate(&mut OsRng);
-        let carol_ed = SigningKey::generate(&mut OsRng);
+        let alice_ed = SigningKey::generate(&mut rand::rng());
+        let bob_ed = SigningKey::generate(&mut rand::rng());
+        let carol_ed = SigningKey::generate(&mut rand::rng());
 
         let alice_x_priv = ed25519_priv_to_x25519(&alice_ed);
         let bob_x_pub = ed25519_pub_to_x25519(&bob_ed.verifying_key());

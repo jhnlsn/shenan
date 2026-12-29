@@ -1,6 +1,7 @@
 //! `shenan send` — encrypt and transmit secrets.
 
 use std::collections::BTreeMap;
+use std::io::IsTerminal;
 use std::io::Read;
 use std::path::PathBuf;
 
@@ -41,7 +42,7 @@ pub async fn run(
         dotenv::parse_dotenv_file(&file_path)?
     } else if stdin || key_values.is_empty() {
         // Check if stdin has data
-        if atty::is(atty::Stream::Stdin) && key_values.is_empty() {
+        if std::io::stdin().is_terminal() && key_values.is_empty() {
             anyhow::bail!(
                 "no secrets provided. Use KEY=value args, --from-file, or pipe via stdin"
             );

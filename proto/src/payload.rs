@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ed25519_dalek::{SigningKey, VerifyingKey};
-use rand::RngCore;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret as X25519StaticSecret};
 use zeroize::Zeroizing;
@@ -51,10 +51,10 @@ impl Payload {
 /// compromise of the recipient's long-term SSH private key.
 /// Returns the wire payload: `ephemeral_pub(32) || nonce(12) || ciphertext`.
 pub fn encrypt(payload: &Payload, recipient_pubkey: &VerifyingKey) -> Result<Vec<u8>, ProtoError> {
-    let plaintext = serde_json::to_vec(payload)?;
+    let plaintext = Zeroizing::new(serde_json::to_vec(payload)?);
 
     // Generate ephemeral X25519 keypair
-    let ephemeral_secret = X25519StaticSecret::random_from_rng(rand::thread_rng());
+    let ephemeral_secret = X25519StaticSecret::random_from_rng(&mut rand::rng());
     let ephemeral_public = X25519PublicKey::from(&ephemeral_secret);
 
     // DH with recipient's Ed25519 public key (converted to X25519)
@@ -67,7 +67,7 @@ pub fn encrypt(payload: &Payload, recipient_pubkey: &VerifyingKey) -> Result<Vec
 
     // Random nonce
     let mut nonce = Zeroizing::new([0u8; 12]);
-    rand::thread_rng().fill_bytes(nonce.as_mut());
+    rand::rng().fill_bytes(nonce.as_mut());
 
     // Encrypt
     let ciphertext = crypto::aead::encrypt(&encryption_key, &nonce, &plaintext)?;
@@ -122,11 +122,27 @@ pub fn decrypt(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::rngs::OsRng;
+
+    // Produced by the pre-upgrade implementation at e8b9e05.
+    #[test]
+    fn decrypts_v1_fixture() {
+        let recipient = SigningKey::from_bytes(&[2; 32]);
+        let wire = hex::decode(concat!(
+            "9323ace6ea5e05b10a7fb2ce0e1becf865028d6f72e5fceb2b92d7617882b11297675f4a",
+            "068fed00cd49e7627f2d6a802e767303190cc90de16da603dfe6968392996909f3cd4da4",
+            "799d6c6b05e93c75d66558947899297a38035fc4c021a3072bb5fba0a07297f4c5a8773b",
+            "43c16f81b6eadef20428d79e4bf80c64aabc78f0fa9d09c3c499709c50823fb0a48ec06a",
+            "7fc78f6e3b6358",
+        ))
+        .unwrap();
+        let payload = decrypt(&wire, &recipient).unwrap();
+        assert_eq!(payload.version, 1);
+        assert_eq!(payload.secrets["TEST"], "fixture");
+    }
 
     #[test]
     fn encrypt_decrypt_round_trip() {
-        let recipient = SigningKey::generate(&mut OsRng);
+        let recipient = SigningKey::generate(&mut rand::rng());
 
         let mut secrets = BTreeMap::new();
         secrets.insert("API_KEY".into(), "sk-test123".into());
@@ -143,8 +159,8 @@ mod tests {
 
     #[test]
     fn wrong_recipient_fails() {
-        let recipient = SigningKey::generate(&mut OsRng);
-        let wrong = SigningKey::generate(&mut OsRng);
+        let recipient = SigningKey::generate(&mut rand::rng());
+        let wrong = SigningKey::generate(&mut rand::rng());
 
         let mut secrets = BTreeMap::new();
         secrets.insert("KEY".into(), "value".into());
@@ -157,12 +173,12 @@ mod tests {
 
     #[test]
     fn truncated_payload_fails() {
-        assert!(decrypt(&[0u8; 10], &SigningKey::generate(&mut OsRng)).is_err());
+        assert!(decrypt(&[0u8; 10], &SigningKey::generate(&mut rand::rng())).is_err());
     }
 
     #[test]
     fn forward_secrecy_different_ciphertexts() {
-        let recipient = SigningKey::generate(&mut OsRng);
+        let recipient = SigningKey::generate(&mut rand::rng());
         let mut secrets = BTreeMap::new();
         secrets.insert("K".into(), "V".into());
 
@@ -179,7 +195,7 @@ mod tests {
 
     #[test]
     fn tampered_ciphertext_fails() {
-        let recipient = SigningKey::generate(&mut OsRng);
+        let recipient = SigningKey::generate(&mut rand::rng());
         let mut secrets = BTreeMap::new();
         secrets.insert("TOKEN".into(), "abc123".into());
 
@@ -193,7 +209,7 @@ mod tests {
 
     #[test]
     fn tampered_header_fails() {
-        let recipient = SigningKey::generate(&mut OsRng);
+        let recipient = SigningKey::generate(&mut rand::rng());
         let mut secrets = BTreeMap::new();
         secrets.insert("TOKEN".into(), "abc123".into());
 
@@ -206,7 +222,7 @@ mod tests {
 
     #[test]
     fn payload_too_short_boundary() {
-        let recipient = SigningKey::generate(&mut OsRng);
+        let recipient = SigningKey::generate(&mut rand::rng());
         let short = vec![0u8; HEADER_LEN - 1];
         assert!(matches!(
             decrypt(&short, &recipient),

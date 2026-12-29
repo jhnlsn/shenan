@@ -13,7 +13,7 @@ use crate::error::ProtoError;
 /// Returns ciphertext with 16-byte auth tag appended.
 pub fn encrypt(key: &[u8; 32], nonce: &[u8; 12], plaintext: &[u8]) -> Result<Vec<u8>, ProtoError> {
     let cipher = ChaCha20Poly1305::new(key.into());
-    let nonce = Nonce::from_slice(nonce);
+    let nonce: &Nonce = nonce.into();
     cipher
         .encrypt(nonce, plaintext)
         .map_err(|e| ProtoError::EncryptionFailed(e.to_string()))
@@ -28,7 +28,7 @@ pub fn decrypt(
     ciphertext: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, ProtoError> {
     let cipher = ChaCha20Poly1305::new(key.into());
-    let nonce = Nonce::from_slice(nonce);
+    let nonce: &Nonce = nonce.into();
     cipher
         .decrypt(nonce, ciphertext)
         .map(Zeroizing::new)
@@ -38,14 +38,14 @@ pub fn decrypt(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::RngCore;
+    use rand::Rng;
 
     #[test]
     fn round_trip() {
         let mut key = [0u8; 32];
         let mut nonce = [0u8; 12];
-        rand::thread_rng().fill_bytes(&mut key);
-        rand::thread_rng().fill_bytes(&mut nonce);
+        rand::rng().fill_bytes(&mut key);
+        rand::rng().fill_bytes(&mut nonce);
 
         let plaintext = b"hello world secrets";
         let ciphertext = encrypt(&key, &nonce, plaintext).unwrap();
@@ -57,13 +57,13 @@ mod tests {
     fn wrong_key_fails() {
         let mut key = [0u8; 32];
         let mut nonce = [0u8; 12];
-        rand::thread_rng().fill_bytes(&mut key);
-        rand::thread_rng().fill_bytes(&mut nonce);
+        rand::rng().fill_bytes(&mut key);
+        rand::rng().fill_bytes(&mut nonce);
 
         let ciphertext = encrypt(&key, &nonce, b"secret").unwrap();
 
         let mut wrong_key = [0u8; 32];
-        rand::thread_rng().fill_bytes(&mut wrong_key);
+        rand::rng().fill_bytes(&mut wrong_key);
         assert!(decrypt(&wrong_key, &nonce, &ciphertext).is_err());
     }
 
@@ -71,8 +71,8 @@ mod tests {
     fn tampered_ciphertext_fails() {
         let mut key = [0u8; 32];
         let mut nonce = [0u8; 12];
-        rand::thread_rng().fill_bytes(&mut key);
-        rand::thread_rng().fill_bytes(&mut nonce);
+        rand::rng().fill_bytes(&mut key);
+        rand::rng().fill_bytes(&mut nonce);
 
         let mut ciphertext = encrypt(&key, &nonce, b"secret").unwrap();
         ciphertext[0] ^= 0xff; // flip a byte

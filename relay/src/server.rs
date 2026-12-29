@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
 use tokio::net::TcpListener;
 use tokio_tungstenite::accept_async;
 
@@ -30,12 +31,15 @@ pub async fn run(config: RelayConfig) -> Result<(), Box<dyn std::error::Error>> 
     // Determine if TLS is configured
     let tls_acceptor =
         if let (Some(cert_path), Some(key_path)) = (&config.tls_cert, &config.tls_key) {
-            let certs = load_certs(cert_path)?;
-            let key = load_key(key_path)?;
+            let certs = CertificateDer::pem_file_iter(cert_path)?.collect::<Result<Vec<_>, _>>()?;
+            let key = PrivateKeyDer::from_pem_file(key_path)?;
 
-            let server_config = rustls::ServerConfig::builder()
-                .with_no_client_auth()
-                .with_single_cert(certs, key)?;
+            let server_config = rustls::ServerConfig::builder_with_provider(Arc::new(
+                rustls::crypto::aws_lc_rs::default_provider(),
+            ))
+            .with_safe_default_protocol_versions()?
+            .with_no_client_auth()
+            .with_single_cert(certs, key)?;
 
             Some(tokio_rustls::TlsAcceptor::from(Arc::new(server_config)))
         } else {
@@ -111,22 +115,4 @@ pub async fn run_test(
     });
 
     Ok((addr, handle))
-}
-
-fn load_certs(
-    path: &std::path::Path,
-) -> Result<Vec<rustls::pki_types::CertificateDer<'static>>, Box<dyn std::error::Error>> {
-    let file = std::fs::File::open(path)?;
-    let mut reader = std::io::BufReader::new(file);
-    let certs = rustls_pemfile::certs(&mut reader).collect::<Result<Vec<_>, _>>()?;
-    Ok(certs)
-}
-
-fn load_key(
-    path: &std::path::Path,
-) -> Result<rustls::pki_types::PrivateKeyDer<'static>, Box<dyn std::error::Error>> {
-    let file = std::fs::File::open(path)?;
-    let mut reader = std::io::BufReader::new(file);
-    let key = rustls_pemfile::private_key(&mut reader)?.ok_or("no private key found in file")?;
-    Ok(key)
 }

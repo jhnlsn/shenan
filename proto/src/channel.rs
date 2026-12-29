@@ -45,7 +45,9 @@ pub fn derive_token(
     let sender_wire = ssh::ed25519_to_ssh_wire(&sender_pubkey.to_bytes());
     let recipient_wire = ssh::ed25519_to_ssh_wire(&recipient_pubkey.to_bytes());
 
-    let mut ikm = Vec::with_capacity(32 + sender_wire.len() + recipient_wire.len());
+    let mut ikm = Zeroizing::new(Vec::with_capacity(
+        32 + sender_wire.len() + recipient_wire.len(),
+    ));
     ikm.extend_from_slice(&*shared_secret);
     ikm.extend_from_slice(&sender_wire);
     ikm.extend_from_slice(&recipient_wire);
@@ -75,12 +77,28 @@ pub fn verify_proof(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::rngs::OsRng;
+
+    // Produced by the pre-upgrade implementation at e8b9e05.
+    #[test]
+    fn token_matches_v1_fixture() {
+        let sender = SigningKey::from_bytes(&[1; 32]);
+        let recipient = SigningKey::from_bytes(&[2; 32]);
+        let token = derive_token(
+            &sender,
+            &sender.verifying_key(),
+            &recipient.verifying_key(),
+            123456,
+        );
+        assert_eq!(
+            hex::encode(*token),
+            "0e41c23905e5066b874a3c2dfc0208e71dbe45e6ac8439986ad917f6c82735cb"
+        );
+    }
 
     #[test]
     fn both_parties_derive_same_token() {
-        let alice = SigningKey::generate(&mut OsRng);
-        let bob = SigningKey::generate(&mut OsRng);
+        let alice = SigningKey::generate(&mut rand::rng());
+        let bob = SigningKey::generate(&mut rand::rng());
 
         let window = 123456u64;
 
@@ -94,8 +112,8 @@ mod tests {
 
     #[test]
     fn different_window_different_token() {
-        let alice = SigningKey::generate(&mut OsRng);
-        let bob = SigningKey::generate(&mut OsRng);
+        let alice = SigningKey::generate(&mut rand::rng());
+        let bob = SigningKey::generate(&mut rand::rng());
 
         let t1 = derive_token(&alice, &alice.verifying_key(), &bob.verifying_key(), 100);
         let t2 = derive_token(&alice, &alice.verifying_key(), &bob.verifying_key(), 101);
@@ -105,9 +123,9 @@ mod tests {
 
     #[test]
     fn third_party_cannot_derive() {
-        let alice = SigningKey::generate(&mut OsRng);
-        let bob = SigningKey::generate(&mut OsRng);
-        let eve = SigningKey::generate(&mut OsRng);
+        let alice = SigningKey::generate(&mut rand::rng());
+        let bob = SigningKey::generate(&mut rand::rng());
+        let eve = SigningKey::generate(&mut rand::rng());
 
         let window = 42u64;
         let real_token = derive_token(&alice, &alice.verifying_key(), &bob.verifying_key(), window);
@@ -118,8 +136,8 @@ mod tests {
 
     #[test]
     fn proof_round_trip() {
-        let alice = SigningKey::generate(&mut OsRng);
-        let bob = SigningKey::generate(&mut OsRng);
+        let alice = SigningKey::generate(&mut rand::rng());
+        let bob = SigningKey::generate(&mut rand::rng());
         let window = 99u64;
 
         let token = derive_token(&alice, &alice.verifying_key(), &bob.verifying_key(), window);
@@ -131,7 +149,7 @@ mod tests {
 
     #[test]
     fn self_send_produces_valid_token() {
-        let alice = SigningKey::generate(&mut OsRng);
+        let alice = SigningKey::generate(&mut rand::rng());
         let window = 99u64;
 
         // Self-DH (same key on both sides) must produce a non-zero, non-degenerate token

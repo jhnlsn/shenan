@@ -17,10 +17,12 @@ cargo build --workspace
 cargo test --workspace
 
 # Lint
-cargo clippy --all-targets
+cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
 
-Rust 1.75+ is required.
+Rust 1.89 or newer is required. CI uses stable Rust and the committed lockfile.
+Run `cargo fmt --all --check`, `cargo audit --deny warnings`, and `actionlint` before opening a PR.
+The static site in `website/` has no package dependencies. Run `node --test .github/tests/website.test.cjs` to check its files and security headers.
 
 ---
 
@@ -29,7 +31,7 @@ Rust 1.75+ is required.
 Start a local relay (no TLS, test mode):
 
 ```bash
-cargo run -p shenan-relay -- --bind 127.0.0.1:9000
+cargo run -p shenan-relay -- --allow-plaintext --bind 127.0.0.1:9000
 ```
 
 Point the CLI at it using any of these (highest priority first):
@@ -50,7 +52,7 @@ shenan config set relay ws://127.0.0.1:9000
 The relay respects `--log-level` / `SHENAN_LOG` (trace, debug, info, warn, error):
 
 ```bash
-SHENAN_LOG=debug cargo run -p shenan-relay -- --bind 127.0.0.1:9000
+SHENAN_LOG=debug cargo run -p shenan-relay -- --allow-plaintext --bind 127.0.0.1:9000
 ```
 
 The CLI has a `--verbose` / `-v` flag (or `SHENAN_VERBOSE=1`) that enables debug output:
@@ -84,6 +86,8 @@ Email `security@shenan.dev` with a description of the issue. We will acknowledge
 
 ## Pull requests
 
+Use a conventional title, for example `fix(cli): handle an empty input file`. All required checks must pass before squash merge.
+
 - Open an issue first for significant changes. For small fixes, a PR is fine.
 - One concern per PR. Do not bundle unrelated changes.
 - Tests are required for any change to the relay or CLI core logic.
@@ -97,7 +101,7 @@ Email `security@shenan.dev` with a description of the issue. We will acknowledge
 Follow standard Rust conventions. We use `clippy` for linting. Run it locally before submitting:
 
 ```bash
-cargo clippy --all-targets
+cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
 
 ---

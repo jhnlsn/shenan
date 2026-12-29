@@ -86,48 +86,13 @@ pub fn parse_ed25519_keys(authorized_keys: &str) -> Result<Vec<SshEd25519PubKey>
 
 /// Extract the raw 32-byte Ed25519 public key from SSH wire format.
 fn extract_ed25519_from_wire(wire: &[u8]) -> Result<[u8; 32], ProtoError> {
-    let mut pos = 0;
-
-    // Read key type string length
-    if wire.len() < 4 {
-        return Err(ProtoError::InvalidSshKey("too short".into()));
-    }
-    let type_len = u32::from_be_bytes(wire[pos..pos + 4].try_into().unwrap()) as usize;
-    pos += 4;
-
-    if wire.len() < pos + type_len {
-        return Err(ProtoError::InvalidSshKey("truncated type".into()));
-    }
-    let key_type = std::str::from_utf8(&wire[pos..pos + type_len])
-        .map_err(|_| ProtoError::InvalidSshKey("invalid type string".into()))?;
-    pos += type_len;
-
-    if key_type != "ssh-ed25519" {
-        return Err(ProtoError::InvalidSshKey(format!(
-            "expected ssh-ed25519, got {key_type}"
-        )));
-    }
-
-    // Read key data length
-    if wire.len() < pos + 4 {
-        return Err(ProtoError::InvalidSshKey("truncated key length".into()));
-    }
-    let key_len = u32::from_be_bytes(wire[pos..pos + 4].try_into().unwrap()) as usize;
-    pos += 4;
-
-    if key_len != 32 {
-        return Err(ProtoError::InvalidSshKey(format!(
-            "expected 32-byte key, got {key_len}"
-        )));
-    }
-
-    if wire.len() < pos + 32 {
-        return Err(ProtoError::InvalidSshKey("truncated key data".into()));
-    }
-
-    let mut key = [0u8; 32];
-    key.copy_from_slice(&wire[pos..pos + 32]);
-    Ok(key)
+    // The algorithm and both length fields are fixed for Ed25519. Require
+    // the entire canonical blob so fingerprints cannot include trailing data.
+    let key = wire
+        .strip_prefix(b"\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20")
+        .ok_or_else(|| ProtoError::InvalidSshKey("invalid Ed25519 wire header".into()))?;
+    key.try_into()
+        .map_err(|_| ProtoError::InvalidSshKey("expected 32-byte Ed25519 key".into()))
 }
 
 /// Build SSH wire format bytes from a raw 32-byte Ed25519 public key.
@@ -141,10 +106,66 @@ pub fn ed25519_to_ssh_wire(key_bytes: &[u8; 32]) -> Vec<u8> {
     wire
 }
 
+/// Validate GitHub username using GitHub constraints:
+/// 1-39 chars, alphanumeric or single hyphens between alnum chars.
+pub fn is_valid_github_username(username: &str) -> bool {
+    if username.is_empty() || username.len() > 39 {
+        return false;
+    }
+    if username.starts_with('-') || username.ends_with('-') {
+        return false;
+    }
+
+    let mut prev_hyphen = false;
+    for c in username.chars() {
+        if c.is_ascii_alphanumeric() {
+            prev_hyphen = false;
+            continue;
+        }
+        if c == '-' && !prev_hyphen {
+            prev_hyphen = true;
+            continue;
+        }
+        return false;
+    }
+
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use base64::Engine;
+
+    #[test]
+    fn valid_usernames() {
+        assert!(is_valid_github_username("alice"));
+        assert!(is_valid_github_username("bob-123"));
+        assert!(is_valid_github_username("A-B-C"));
+    }
+
+    #[test]
+    fn invalid_usernames() {
+        assert!(!is_valid_github_username(""));
+        assert!(!is_valid_github_username("alice/../../etc/passwd"));
+        assert!(!is_valid_github_username("user name"));
+        assert!(!is_valid_github_username("user.name"));
+        assert!(!is_valid_github_username("user@name"));
+        assert!(!is_valid_github_username("-alice"));
+        assert!(!is_valid_github_username("alice-"));
+        assert!(!is_valid_github_username("a".repeat(40).as_str()));
+        assert!(!is_valid_github_username("alice\nbob"));
+    }
+
+    #[test]
+    fn rejects_trailing_key_data_and_invalid_lengths() {
+        let mut wire = ed25519_to_ssh_wire(&[42; 32]);
+        wire.push(0);
+        assert!(extract_ed25519_from_wire(&wire).is_err());
+        wire.pop();
+        wire[..4].copy_from_slice(&u32::MAX.to_be_bytes());
+        assert!(extract_ed25519_from_wire(&wire).is_err());
+    }
 
     fn make_test_key() -> ([u8; 32], String) {
         // Build a valid SSH wire format blob for testing

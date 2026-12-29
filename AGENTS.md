@@ -1,6 +1,4 @@
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+# Shenan contributor guidance
 
 ## Build & Test Commands
 
@@ -10,7 +8,10 @@ cargo build --release            # Release build (binaries: target/release/shena
 cargo test --workspace           # Run all tests
 cargo test -p shenan-proto       # Test proto crate only
 cargo test -p shenan-relay       # Test relay crate only
-cargo clippy --all-targets       # Lint
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo audit --deny warnings
+actionlint
+node --test .github/tests/website.test.cjs
 cargo fmt --all                  # Format
 cargo fmt --check --all          # Check formatting (run before every commit)
 ```
@@ -60,8 +61,10 @@ State machine: `AwaitingHello` → `AwaitingAuth` → `Authenticated` → piped.
 
 ## Git Commits
 
+Use a conventional PR title such as `fix(relay): validate bind addresses`. Keep required check names in sync with the main branch ruleset.
+
 Do not add agent attribution lines (e.g. `Co-Authored-By:`, `Generated-By:`, or similar trailers) to commit messages. Commits should appear as authored solely by the human developer.
 
 ## License Structure
 
-Contributions to `relay/` are AGPL-3.0, `cli/` and `proto/` are MIT, `SPEC.md` is CC0. See CONTRIBUTING.MD.
+Contributions to `relay/` are AGPL-3.0, `cli/` and `proto/` are MIT, `SPEC.md` is CC0. See CONTRIBUTING.md.
