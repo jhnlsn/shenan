@@ -108,7 +108,7 @@ pub async fn handle_connection(
                             nonce: hex::encode(nonce_bytes),
                             pubkey_fingerprints: fingerprints,
                         };
-                        let _ = tx.send(Message::Text(challenge.to_json().unwrap()));
+                        let _ = tx.send(Message::text(challenge.to_json().unwrap()));
 
                         // NOTE: username and pubkey are kept only until auth verification,
                         // then discarded per §6.6
@@ -157,7 +157,7 @@ pub async fn handle_connection(
                         auth_state = AuthState::Authenticated;
 
                         let ack = wire::Message::Authenticated;
-                        let _ = tx.send(Message::Text(ack.to_json().unwrap()));
+                        let _ = tx.send(Message::text(ack.to_json().unwrap()));
                     }
 
                     // ── Channel join ──
@@ -287,8 +287,8 @@ pub async fn handle_connection(
 
                             // Send connected to both
                             let connected = wire::Message::Connected.to_json().unwrap();
-                            let _ = pending.sender.send(Message::Text(connected.clone()));
-                            let _ = tx.send(Message::Text(connected));
+                            let _ = pending.sender.send(Message::text(connected.clone()));
+                            let _ = tx.send(Message::text(connected));
 
                             // Track pipe info for this (second) handler
                             pipe_info = Some((pipe_id, false));
@@ -320,7 +320,7 @@ pub async fn handle_connection(
                             let waiting = wire::Message::Waiting {
                                 expires_in_seconds: state.config.admission_window.as_secs(),
                             };
-                            let _ = tx.send(Message::Text(waiting.to_json().unwrap()));
+                            let _ = tx.send(Message::text(waiting.to_json().unwrap()));
                         }
                     }
 
@@ -339,7 +339,7 @@ pub async fn handle_connection(
                                 } else {
                                     &pipe.sender_a
                                 };
-                                let _ = target.send(Message::Text(text.to_string()));
+                                let _ = target.send(Message::Text(text));
                             }
                         }
                     }
@@ -415,6 +415,6 @@ fn send_error(
         code: code.into(),
         message: message.into().map(String::from),
     };
-    tx.send(Message::Text(msg.to_json().unwrap()))
+    tx.send(Message::text(msg.to_json().unwrap()))
         .map_err(|_| ())
 }

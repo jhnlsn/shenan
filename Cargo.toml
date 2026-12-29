@@ -5,47 +5,45 @@ resolver = "2"
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.75"
+rust-version = "1.89"
 
 [workspace.dependencies]
-hyper-rustls = { version = "0.27.7", default-features = false, features = ["http1", "tls12", "webpki-tokio", "webpki-roots", "aws-lc-rs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
 thiserror = "2"
 anyhow = "1"
-base64 = "0.22"
+base64 = "0.23"
 hex = "0.4"
-rand = "0.8"
+rand = "0.10"
 zeroize = { version = "1", features = ["derive"] }
 
 # Crypto
-ed25519-dalek = { version = "2", features = ["rand_core", "hazmat"] }
-x25519-dalek = { version = "2", features = ["static_secrets"] }
-chacha20poly1305 = "0.10"
-hkdf = "0.12"
-sha2 = "0.10"
-curve25519-dalek = { version = "4", features = ["digest"] }
+ed25519-dalek = { version = "3", features = ["rand_core"] }
+x25519-dalek = { version = "3", features = ["static_secrets"] }
+chacha20poly1305 = "0.11"
+hkdf = "0.13"
+sha2 = "0.11"
+curve25519-dalek = { version = "5", features = ["digest"] }
 
 # SSH
-ssh-key = { version = "0.6", features = ["ed25519"] }
+ssh-key = { version = "0.7", default-features = false, features = ["std", "ed25519"] }
 
 # WebSocket
-tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 
 # HTTP
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 
 # TLS
-tokio-rustls = { version = "0.26.4", default-features = false, features = ["aws-lc-rs", "tls12"] }
-rustls = { version = "0.23.36", default-features = false, features = ["aws-lc-rs", "tls12", "std"] }
-rustls-pemfile = "2"
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws-lc-rs", "tls12"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws-lc-rs", "tls12", "std"] }
 
 # Misc
 dashmap = "6"
 clap = { version = "4", features = ["derive", "env"] }
-dialoguer = "0.11"
-toml = "0.8"
-dirs = "5"
+dialoguer = "0.12"
+toml = "1"
+dirs = "7"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

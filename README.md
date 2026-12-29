@@ -227,7 +227,7 @@ All relay options can be configured via environment variables:
 | `--bind` | `SHENAN_BIND` |
 | `--tls-cert` | `SHENAN_TLS_CERT` |
 | `--tls-key` | `SHENAN_TLS_KEY` |
-| `--allow-plaintext` | `SHENAN_ALLOW_PLAINTEXT` |
+| `--allow-plaintext` (loopback IP only) | `SHENAN_ALLOW_PLAINTEXT` |
 | `--log-level` | `SHENAN_LOG` |
 | `--admission-window` | `SHENAN_ADMISSION_WINDOW` |
 | `--session-expiry` | `SHENAN_SESSION_EXPIRY` |

@@ -8,7 +8,6 @@ use base64::Engine;
 use ed25519_dalek::{Signer, SigningKey};
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
-use rand::rngs::OsRng;
 use sha2::{Digest, Sha256};
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
@@ -65,7 +64,7 @@ async fn connect_and_auth(
         version: wire::PROTOCOL_VERSION,
         user: username.to_string(),
     };
-    sink.send(Message::Text(hello.to_json().unwrap()))
+    sink.send(Message::text(hello.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -93,7 +92,7 @@ async fn connect_and_auth(
     let auth = wire::Message::Auth {
         signature: base64::engine::general_purpose::STANDARD.encode(signature.to_bytes()),
     };
-    sink.send(Message::Text(auth.to_json().unwrap()))
+    sink.send(Message::text(auth.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -126,7 +125,7 @@ async fn send_channel_join(
         pubkey: base64::engine::general_purpose::STANDARD.encode(&my_pub_wire),
     };
 
-    sink.send(Message::Text(channel_msg.to_json().unwrap()))
+    sink.send(Message::text(channel_msg.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -165,8 +164,8 @@ async fn read_binary(stream: &mut WsStream) -> Vec<u8> {
 #[tokio::test]
 async fn full_send_receive_cycle() {
     // Generate test keypairs
-    let alice_key = SigningKey::generate(&mut OsRng);
-    let bob_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
+    let bob_key = SigningKey::generate(&mut rand::rng());
 
     let alice_pub = alice_key.verifying_key();
     let bob_pub = bob_key.verifying_key();
@@ -243,7 +242,7 @@ async fn full_send_receive_cycle() {
 
     // Alice sends encrypted payload
     alice_sink
-        .send(Message::Binary(encrypted.clone()))
+        .send(Message::binary(encrypted.clone()))
         .await
         .unwrap();
 
@@ -257,7 +256,7 @@ async fn full_send_receive_cycle() {
     // Bob sends received ACK
     let ack = wire::Message::Received;
     bob_sink
-        .send(Message::Text(ack.to_json().unwrap()))
+        .send(Message::text(ack.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -276,7 +275,7 @@ async fn full_send_receive_cycle() {
 
 #[tokio::test]
 async fn wrong_version_rejected() {
-    let alice_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
     let cache = test_cache(&[("alice", &alice_key)]);
     let (addr, _handle) = shenan_relay::server::run_test(test_config(), cache)
         .await
@@ -291,7 +290,7 @@ async fn wrong_version_rejected() {
         version: 99,
         user: "alice".to_string(),
     };
-    sink.send(Message::Text(hello.to_json().unwrap()))
+    sink.send(Message::text(hello.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -306,8 +305,8 @@ async fn wrong_version_rejected() {
 
 #[tokio::test]
 async fn auth_with_wrong_key_rejected() {
-    let alice_key = SigningKey::generate(&mut OsRng);
-    let imposter_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
+    let imposter_key = SigningKey::generate(&mut rand::rng());
 
     // Cache has alice's real key
     let cache = test_cache(&[("alice", &alice_key)]);
@@ -324,7 +323,7 @@ async fn auth_with_wrong_key_rejected() {
         version: wire::PROTOCOL_VERSION,
         user: "alice".to_string(),
     };
-    sink.send(Message::Text(hello.to_json().unwrap()))
+    sink.send(Message::text(hello.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -343,7 +342,7 @@ async fn auth_with_wrong_key_rejected() {
     let auth = wire::Message::Auth {
         signature: base64::engine::general_purpose::STANDARD.encode(signature.to_bytes()),
     };
-    sink.send(Message::Text(auth.to_json().unwrap()))
+    sink.send(Message::text(auth.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -359,7 +358,7 @@ async fn auth_with_wrong_key_rejected() {
 #[tokio::test]
 async fn same_pubkey_both_sides_allowed() {
     // Alice sends to herself (self-send)
-    let alice_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
     let alice_pub = alice_key.verifying_key();
 
     let cache = test_cache(&[("alice", &alice_key), ("alice2", &alice_key)]);
@@ -397,7 +396,7 @@ async fn same_pubkey_both_sides_allowed() {
         pubkey: base64::engine::general_purpose::STANDARD.encode(&my_pub_wire),
     };
     sink_b
-        .send(Message::Text(channel_msg.to_json().unwrap()))
+        .send(Message::text(channel_msg.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -410,8 +409,8 @@ async fn same_pubkey_both_sides_allowed() {
 
 #[tokio::test]
 async fn payload_too_large_rejected() {
-    let alice_key = SigningKey::generate(&mut OsRng);
-    let bob_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
+    let bob_key = SigningKey::generate(&mut rand::rng());
     let alice_pub = alice_key.verifying_key();
     let bob_pub = bob_key.verifying_key();
 
@@ -456,7 +455,7 @@ async fn payload_too_large_rejected() {
 
     // Alice sends oversized payload
     let big_payload = vec![0u8; 128];
-    alice_sink.send(Message::Binary(big_payload)).await.unwrap();
+    alice_sink.send(Message::binary(big_payload)).await.unwrap();
 
     let resp = read_text(&mut alice_stream).await;
     match wire::Message::from_json(&resp).unwrap() {
@@ -469,8 +468,8 @@ async fn payload_too_large_rejected() {
 
 #[tokio::test]
 async fn payload_too_large_closes_peer_socket() {
-    let alice_key = SigningKey::generate(&mut OsRng);
-    let bob_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
+    let bob_key = SigningKey::generate(&mut rand::rng());
     let alice_pub = alice_key.verifying_key();
     let bob_pub = bob_key.verifying_key();
 
@@ -508,7 +507,7 @@ async fn payload_too_large_closes_peer_socket() {
     let _ = read_text(&mut alice_stream).await;
 
     alice_sink
-        .send(Message::Binary(vec![0u8; 128]))
+        .send(Message::binary(vec![0u8; 128]))
         .await
         .unwrap();
 
@@ -531,7 +530,7 @@ async fn payload_too_large_closes_peer_socket() {
 
 #[tokio::test]
 async fn malformed_json_rejected() {
-    let alice_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
     let cache = test_cache(&[("alice", &alice_key)]);
     let (addr, _handle) = shenan_relay::server::run_test(test_config(), cache)
         .await
@@ -541,7 +540,7 @@ async fn malformed_json_rejected() {
     let (ws, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
     let (mut sink, mut stream) = ws.split();
 
-    sink.send(Message::Text("{not-json".into())).await.unwrap();
+    sink.send(Message::text("{not-json")).await.unwrap();
 
     let resp = read_text(&mut stream).await;
     match wire::Message::from_json(&resp).unwrap() {
@@ -555,7 +554,7 @@ async fn malformed_json_rejected() {
 
 #[tokio::test]
 async fn channel_before_auth_rejected() {
-    let alice_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
     let cache = test_cache(&[("alice", &alice_key)]);
     let (addr, _handle) = shenan_relay::server::run_test(test_config(), cache)
         .await
@@ -570,7 +569,7 @@ async fn channel_before_auth_rejected() {
         proof: "ZmFrZQ==".into(),
         pubkey: "ZmFrZQ==".into(),
     };
-    sink.send(Message::Text(msg.to_json().unwrap()))
+    sink.send(Message::text(msg.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -586,7 +585,7 @@ async fn channel_before_auth_rejected() {
 
 #[tokio::test]
 async fn auth_before_hello_rejected() {
-    let alice_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
     let cache = test_cache(&[("alice", &alice_key)]);
     let (addr, _handle) = shenan_relay::server::run_test(test_config(), cache)
         .await
@@ -599,7 +598,7 @@ async fn auth_before_hello_rejected() {
     let msg = wire::Message::Auth {
         signature: base64::engine::general_purpose::STANDARD.encode([0u8; 64]),
     };
-    sink.send(Message::Text(msg.to_json().unwrap()))
+    sink.send(Message::text(msg.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -615,7 +614,7 @@ async fn auth_before_hello_rejected() {
 
 #[tokio::test]
 async fn invalid_auth_signature_base64_rejected() {
-    let alice_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
     let cache = test_cache(&[("alice", &alice_key)]);
     let (addr, _handle) = shenan_relay::server::run_test(test_config(), cache)
         .await
@@ -629,7 +628,7 @@ async fn invalid_auth_signature_base64_rejected() {
         version: wire::PROTOCOL_VERSION,
         user: "alice".to_string(),
     };
-    sink.send(Message::Text(hello.to_json().unwrap()))
+    sink.send(Message::text(hello.to_json().unwrap()))
         .await
         .unwrap();
     let _ = read_text(&mut stream).await; // challenge
@@ -637,7 +636,7 @@ async fn invalid_auth_signature_base64_rejected() {
     let msg = wire::Message::Auth {
         signature: "%%%not-base64%%%".to_string(),
     };
-    sink.send(Message::Text(msg.to_json().unwrap()))
+    sink.send(Message::text(msg.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -650,8 +649,8 @@ async fn invalid_auth_signature_base64_rejected() {
 
 #[tokio::test]
 async fn invalid_channel_fields_rejected() {
-    let alice_key = SigningKey::generate(&mut OsRng);
-    let bob_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
+    let bob_key = SigningKey::generate(&mut rand::rng());
     let alice_pub = alice_key.verifying_key();
     let bob_pub = bob_key.verifying_key();
 
@@ -673,7 +672,7 @@ async fn invalid_channel_fields_rejected() {
         pubkey: base64::engine::general_purpose::STANDARD
             .encode(ssh::ed25519_to_ssh_wire(&alice_pub.to_bytes())),
     };
-    sink.send(Message::Text(bad_token_msg.to_json().unwrap()))
+    sink.send(Message::text(bad_token_msg.to_json().unwrap()))
         .await
         .unwrap();
     let resp = read_text(&mut stream).await;
@@ -693,7 +692,7 @@ async fn invalid_channel_fields_rejected() {
         pubkey: base64::engine::general_purpose::STANDARD
             .encode(ssh::ed25519_to_ssh_wire(&alice_pub.to_bytes())),
     };
-    sink.send(Message::Text(bad_proof_msg.to_json().unwrap()))
+    sink.send(Message::text(bad_proof_msg.to_json().unwrap()))
         .await
         .unwrap();
     let resp = read_text(&mut stream).await;
@@ -712,7 +711,7 @@ async fn invalid_channel_fields_rejected() {
         proof: base64::engine::general_purpose::STANDARD.encode(proof.to_bytes()),
         pubkey: "%%%bad%%%".to_string(),
     };
-    sink.send(Message::Text(bad_pubkey_msg.to_json().unwrap()))
+    sink.send(Message::text(bad_pubkey_msg.to_json().unwrap()))
         .await
         .unwrap();
     let resp = read_text(&mut stream).await;
@@ -727,8 +726,8 @@ async fn invalid_channel_fields_rejected() {
 
 #[tokio::test]
 async fn raw_32_byte_pubkey_channel_join_works() {
-    let alice_key = SigningKey::generate(&mut OsRng);
-    let bob_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
+    let bob_key = SigningKey::generate(&mut rand::rng());
     let alice_pub = alice_key.verifying_key();
     let bob_pub = bob_key.verifying_key();
 
@@ -751,7 +750,7 @@ async fn raw_32_byte_pubkey_channel_join_works() {
         pubkey: base64::engine::general_purpose::STANDARD.encode(alice_pub.to_bytes()),
     };
     alice_sink
-        .send(Message::Text(alice_join.to_json().unwrap()))
+        .send(Message::text(alice_join.to_json().unwrap()))
         .await
         .unwrap();
     let alice_resp = read_text(&mut alice_stream).await;
@@ -768,7 +767,7 @@ async fn raw_32_byte_pubkey_channel_join_works() {
         pubkey: base64::engine::general_purpose::STANDARD.encode(bob_pub.to_bytes()),
     };
     bob_sink
-        .send(Message::Text(bob_join.to_json().unwrap()))
+        .send(Message::text(bob_join.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -786,7 +785,7 @@ async fn raw_32_byte_pubkey_channel_join_works() {
 
 #[tokio::test]
 async fn rate_limit_enforced_per_ip() {
-    let alice_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
     let cache = test_cache(&[("alice", &alice_key)]);
     let mut config = test_config();
     config.rate_limit_auth = 1;
@@ -800,7 +799,7 @@ async fn rate_limit_enforced_per_ip() {
         user: "alice".to_string(),
     };
     sink1
-        .send(Message::Text(hello.to_json().unwrap()))
+        .send(Message::text(hello.to_json().unwrap()))
         .await
         .unwrap();
     let first = read_text(&mut stream1).await;
@@ -812,7 +811,7 @@ async fn rate_limit_enforced_per_ip() {
     let (ws2, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
     let (mut sink2, mut stream2) = ws2.split();
     sink2
-        .send(Message::Text(hello.to_json().unwrap()))
+        .send(Message::text(hello.to_json().unwrap()))
         .await
         .unwrap();
     let second = read_text(&mut stream2).await;
@@ -824,8 +823,8 @@ async fn rate_limit_enforced_per_ip() {
 
 #[tokio::test]
 async fn session_expiry_blocks_channel_join() {
-    let alice_key = SigningKey::generate(&mut OsRng);
-    let bob_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
+    let bob_key = SigningKey::generate(&mut rand::rng());
     let alice_pub = alice_key.verifying_key();
     let bob_pub = bob_key.verifying_key();
 
@@ -847,7 +846,7 @@ async fn session_expiry_blocks_channel_join() {
         pubkey: base64::engine::general_purpose::STANDARD
             .encode(ssh::ed25519_to_ssh_wire(&alice_pub.to_bytes())),
     };
-    sink.send(Message::Text(msg.to_json().unwrap()))
+    sink.send(Message::text(msg.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -863,8 +862,8 @@ async fn session_expiry_blocks_channel_join() {
 
 #[tokio::test]
 async fn first_party_disconnect_removes_pending_channel() {
-    let alice_key = SigningKey::generate(&mut OsRng);
-    let bob_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
+    let bob_key = SigningKey::generate(&mut rand::rng());
     let alice_pub = alice_key.verifying_key();
     let bob_pub = bob_key.verifying_key();
 
@@ -912,9 +911,9 @@ async fn first_party_disconnect_removes_pending_channel() {
 
 #[tokio::test]
 async fn invalid_second_arrival_drops_both_connections() {
-    let alice_key = SigningKey::generate(&mut OsRng);
-    let bob_key = SigningKey::generate(&mut OsRng);
-    let imposter_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
+    let bob_key = SigningKey::generate(&mut rand::rng());
+    let imposter_key = SigningKey::generate(&mut rand::rng());
     let alice_pub = alice_key.verifying_key();
     let bob_pub = bob_key.verifying_key();
 
@@ -948,7 +947,7 @@ async fn invalid_second_arrival_drops_both_connections() {
         pubkey: base64::engine::general_purpose::STANDARD.encode(&bob_pub_wire),
     };
     bob_sink
-        .send(Message::Text(bad_join.to_json().unwrap()))
+        .send(Message::text(bad_join.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -988,9 +987,9 @@ fn test_cache_multi(users: &[(&str, &[&SigningKey])]) -> Arc<GitHubKeyCache> {
 #[tokio::test]
 async fn multi_key_auth_succeeds_with_any_key() {
     // Bob has two keys; he authenticates with the second one
-    let alice_key = SigningKey::generate(&mut OsRng);
-    let bob_key_1 = SigningKey::generate(&mut OsRng);
-    let bob_key_2 = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
+    let bob_key_1 = SigningKey::generate(&mut rand::rng());
+    let bob_key_2 = SigningKey::generate(&mut rand::rng());
 
     let cache = test_cache_multi(&[("alice", &[&alice_key]), ("bob", &[&bob_key_1, &bob_key_2])]);
     let (addr, _handle) = shenan_relay::server::run_test(test_config(), cache)
@@ -1006,9 +1005,9 @@ async fn multi_key_auth_succeeds_with_any_key() {
 #[tokio::test]
 async fn multi_key_send_receive_cycle() {
     // Alice (1 key) sends to Bob (2 keys). Bob uses key_2 for the session.
-    let alice_key = SigningKey::generate(&mut OsRng);
-    let bob_key_1 = SigningKey::generate(&mut OsRng);
-    let bob_key_2 = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
+    let bob_key_1 = SigningKey::generate(&mut rand::rng());
+    let bob_key_2 = SigningKey::generate(&mut rand::rng());
 
     let alice_pub = alice_key.verifying_key();
     let bob_pub_2 = bob_key_2.verifying_key();
@@ -1072,7 +1071,7 @@ async fn multi_key_send_receive_cycle() {
 
     // Alice sends encrypted payload
     alice_sink
-        .send(Message::Binary(encrypted.clone()))
+        .send(Message::binary(encrypted.clone()))
         .await
         .unwrap();
 
@@ -1085,7 +1084,7 @@ async fn multi_key_send_receive_cycle() {
 
     // Bob ACKs
     bob_sink
-        .send(Message::Text(wire::Message::Received.to_json().unwrap()))
+        .send(Message::text(wire::Message::Received.to_json().unwrap()))
         .await
         .unwrap();
 
@@ -1100,10 +1099,10 @@ async fn multi_key_send_receive_cycle() {
 async fn two_simultaneous_channels_dont_cross() {
     // Alice↔Bob and Carol↔Dave form two independent pipes on the same relay concurrently.
     // Each sender transmits a distinct payload; verify each receiver gets only their own payload.
-    let alice_key = SigningKey::generate(&mut OsRng);
-    let bob_key = SigningKey::generate(&mut OsRng);
-    let carol_key = SigningKey::generate(&mut OsRng);
-    let dave_key = SigningKey::generate(&mut OsRng);
+    let alice_key = SigningKey::generate(&mut rand::rng());
+    let bob_key = SigningKey::generate(&mut rand::rng());
+    let carol_key = SigningKey::generate(&mut rand::rng());
+    let dave_key = SigningKey::generate(&mut rand::rng());
 
     let alice_pub = alice_key.verifying_key();
     let bob_pub = bob_key.verifying_key();
@@ -1198,8 +1197,8 @@ async fn two_simultaneous_channels_dont_cross() {
 
     // Both senders transmit their payloads concurrently.
     let (ab_send, cd_send) = tokio::join!(
-        alice_sink.send(Message::Binary(payload_ab.clone())),
-        carol_sink.send(Message::Binary(payload_cd.clone())),
+        alice_sink.send(Message::binary(payload_ab.clone())),
+        carol_sink.send(Message::binary(payload_cd.clone())),
     );
     ab_send.unwrap();
     cd_send.unwrap();

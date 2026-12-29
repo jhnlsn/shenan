@@ -51,7 +51,7 @@ pub async fn run_session(
         version: wire::PROTOCOL_VERSION,
         user: my_github.to_string(),
     };
-    sink.send(Message::Text(hello.to_json()?)).await?;
+    sink.send(Message::text(hello.to_json()?)).await?;
 
     // Receive challenge
     let challenge_msg = read_text_message(&mut stream).await?;
@@ -77,7 +77,7 @@ pub async fn run_session(
     let auth = wire::Message::Auth {
         signature: base64::engine::general_purpose::STANDARD.encode(signature.to_bytes()),
     };
-    sink.send(Message::Text(auth.to_json()?)).await?;
+    sink.send(Message::text(auth.to_json()?)).await?;
 
     // Wait for authenticated
     let auth_resp = read_text_message(&mut stream).await?;
@@ -146,7 +146,7 @@ where
             pubkey: base64::engine::general_purpose::STANDARD.encode(&my_pub_wire),
         };
 
-        sink.send(Message::Text(channel_msg.to_json()?))
+        sink.send(Message::text(channel_msg.to_json()?))
             .await
             .map_err(|e| anyhow::anyhow!("send failed: {e}"))?;
 
@@ -256,7 +256,7 @@ where
             let data = payload_data.expect("sender must provide payload data");
 
             // Send binary payload
-            sink.send(Message::Binary(data))
+            sink.send(Message::binary(data))
                 .await
                 .map_err(|e| anyhow::anyhow!("send failed: {e}"))?;
 
@@ -293,7 +293,7 @@ where
 
             // Send received ACK
             let ack = wire::Message::Received;
-            sink.send(Message::Text(ack.to_json()?))
+            sink.send(Message::text(ack.to_json()?))
                 .await
                 .map_err(|e| anyhow::anyhow!("send failed: {e}"))?;
 
@@ -382,7 +382,6 @@ mod tests {
 
     use ed25519_dalek::SigningKey;
     use futures_util::{stream, Sink};
-    use rand::rngs::OsRng;
 
     #[derive(Clone, Default)]
     struct RecordingSink {
@@ -427,12 +426,12 @@ mod tests {
 
     #[tokio::test]
     async fn receiver_does_not_ack_payload_that_cannot_be_decrypted() {
-        let sender = SigningKey::generate(&mut OsRng);
-        let receiver = SigningKey::generate(&mut OsRng);
+        let sender = SigningKey::generate(&mut rand::rng());
+        let receiver = SigningKey::generate(&mut rand::rng());
         let mut sink = RecordingSink::default();
         let sent_messages = sink.clone();
         let invalid_wire_payload = vec![0u8; 64];
-        let mut stream = stream::iter(vec![Ok(Message::Binary(invalid_wire_payload))]);
+        let mut stream = stream::iter(vec![Ok(Message::binary(invalid_wire_payload))]);
 
         let result = handle_pipe(
             &mut sink,
@@ -456,9 +455,9 @@ mod tests {
 
     #[tokio::test]
     async fn receiver_does_not_ack_payload_with_wrong_sender_fingerprint() {
-        let sender = SigningKey::generate(&mut OsRng);
-        let impostor = SigningKey::generate(&mut OsRng);
-        let receiver = SigningKey::generate(&mut OsRng);
+        let sender = SigningKey::generate(&mut rand::rng());
+        let impostor = SigningKey::generate(&mut rand::rng());
+        let receiver = SigningKey::generate(&mut rand::rng());
         let mut secrets = BTreeMap::new();
         secrets.insert("API_KEY".to_string(), "secret".to_string());
         let payload = Payload::new(secrets, fingerprint_for_pubkey(&impostor.verifying_key()));
@@ -466,7 +465,7 @@ mod tests {
 
         let mut sink = RecordingSink::default();
         let sent_messages = sink.clone();
-        let mut stream = stream::iter(vec![Ok(Message::Binary(wire_payload))]);
+        let mut stream = stream::iter(vec![Ok(Message::binary(wire_payload))]);
 
         let result = handle_pipe(
             &mut sink,
@@ -490,8 +489,8 @@ mod tests {
 
     #[tokio::test]
     async fn receiver_acks_after_decrypting_and_validating_payload() {
-        let sender = SigningKey::generate(&mut OsRng);
-        let receiver = SigningKey::generate(&mut OsRng);
+        let sender = SigningKey::generate(&mut rand::rng());
+        let receiver = SigningKey::generate(&mut rand::rng());
         let mut secrets = BTreeMap::new();
         secrets.insert("API_KEY".to_string(), "secret".to_string());
         let payload = Payload::new(
@@ -502,7 +501,7 @@ mod tests {
 
         let mut sink = RecordingSink::default();
         let sent_messages = sink.clone();
-        let mut stream = stream::iter(vec![Ok(Message::Binary(wire_payload))]);
+        let mut stream = stream::iter(vec![Ok(Message::binary(wire_payload))]);
 
         let result = handle_pipe(
             &mut sink,
@@ -529,8 +528,8 @@ mod tests {
 
     #[tokio::test]
     async fn channel_join_retries_adjacent_windows_after_waiting_expires() {
-        let sender = SigningKey::generate(&mut OsRng);
-        let receiver = SigningKey::generate(&mut OsRng);
+        let sender = SigningKey::generate(&mut rand::rng());
+        let receiver = SigningKey::generate(&mut rand::rng());
         let mut sink = RecordingSink::default();
         let sent_messages = sink.clone();
         let waiting = wire::Message::Waiting {
@@ -539,9 +538,9 @@ mod tests {
         .to_json()
         .unwrap();
         let mut stream = stream::iter(vec![
-            Ok(Message::Text(waiting.clone())),
-            Ok(Message::Text(waiting.clone())),
-            Ok(Message::Text(waiting)),
+            Ok(Message::text(waiting.clone())),
+            Ok(Message::text(waiting.clone())),
+            Ok(Message::text(waiting)),
         ]);
 
         let result = try_channel_join(

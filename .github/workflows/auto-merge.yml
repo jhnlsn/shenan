@@ -1,0 +1,45 @@
+name: Auto-merge
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, ready_for_review, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  eligibility:
+    if: >-
+      github.repository == 'jhnlsn/shenan' &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      github.event.pull_request.base.repo.id == github.event.repository.id &&
+      github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name &&
+      !github.event.pull_request.draft &&
+      !github.event.pull_request.auto_merge
+    runs-on: ubuntu-24.04
+    outputs:
+      allowed: ${{ steps.author.outputs.allowed }}
+    steps:
+      - id: author
+        name: Verify author login and numeric ID
+        run: |
+          jq -r --argjson authors '{"jhnlsn": 137058}' '
+            .pull_request.user |
+            "allowed=\(.type == "User" and (.id | type == "number") and $authors[.login] == .id)"
+          ' "$GITHUB_EVENT_PATH" >> "$GITHUB_OUTPUT"
+
+  auto-merge:
+    needs: eligibility
+    if: needs.eligibility.outputs.allowed == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable squash merge for the verified head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$HEAD_SHA"

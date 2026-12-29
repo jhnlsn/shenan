@@ -26,11 +26,10 @@ pub fn verify_sha256(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::rngs::OsRng;
 
     #[test]
     fn sign_and_verify() {
-        let signing_key = SigningKey::generate(&mut OsRng);
+        let signing_key = SigningKey::generate(&mut rand::rng());
         let verifying_key = signing_key.verifying_key();
         let data = b"test nonce data";
         let sig = sign_sha256(&signing_key, data);
@@ -39,7 +38,7 @@ mod tests {
 
     #[test]
     fn verify_wrong_data_fails() {
-        let signing_key = SigningKey::generate(&mut OsRng);
+        let signing_key = SigningKey::generate(&mut rand::rng());
         let verifying_key = signing_key.verifying_key();
         let sig = sign_sha256(&signing_key, b"correct data");
         assert!(verify_sha256(&verifying_key, b"wrong data", &sig).is_err());
@@ -47,8 +46,8 @@ mod tests {
 
     #[test]
     fn verify_wrong_key_fails() {
-        let signing_key = SigningKey::generate(&mut OsRng);
-        let other_key = SigningKey::generate(&mut OsRng);
+        let signing_key = SigningKey::generate(&mut rand::rng());
+        let other_key = SigningKey::generate(&mut rand::rng());
         let data = b"test data";
         let sig = sign_sha256(&signing_key, data);
         assert!(verify_sha256(&other_key.verifying_key(), data, &sig).is_err());

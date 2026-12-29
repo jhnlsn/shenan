@@ -1,7 +1,7 @@
 //! Authentication state machine (SPEC §6).
 
 use ed25519_dalek::{Signature, VerifyingKey};
-use rand::RngCore;
+use rand::Rng;
 use sha2::{Digest, Sha256};
 
 /// Authentication state for a single connection.
@@ -20,7 +20,7 @@ pub enum AuthState {
 /// Generate a 32-byte random nonce (§6.4).
 pub fn generate_nonce() -> [u8; 32] {
     let mut nonce = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut nonce);
+    rand::rng().fill_bytes(&mut nonce);
     nonce
 }
 

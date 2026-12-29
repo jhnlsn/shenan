@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
 
-use shenan_proto::ssh::SshEd25519PubKey;
+use shenan_proto::ssh::{is_valid_github_username, SshEd25519PubKey};
 
 /// Short-TTL cache for GitHub key responses.
 pub struct GitHubKeyCache {
@@ -29,7 +29,6 @@ impl GitHubKeyCache {
     ///
     /// Validates username format, fetches from GitHub, parses, and caches.
     pub async fn fetch(&self, username: &str) -> Result<Vec<SshEd25519PubKey>, String> {
-        // Validate username: ^[a-zA-Z0-9\-]+$
         if !is_valid_github_username(username) {
             return Err("invalid GitHub username".into());
         }
@@ -76,65 +75,15 @@ impl GitHubKeyCache {
     }
 }
 
-/// Validate GitHub username using GitHub constraints:
-/// 1-39 chars, alphanumeric or single hyphens between alnum chars.
-fn is_valid_github_username(username: &str) -> bool {
-    if username.is_empty() || username.len() > 39 {
-        return false;
-    }
-    if username.starts_with('-') || username.ends_with('-') {
-        return false;
-    }
-
-    let mut prev_hyphen = false;
-    for c in username.chars() {
-        if c.is_ascii_alphanumeric() {
-            prev_hyphen = false;
-            continue;
-        }
-        if c == '-' && !prev_hyphen {
-            prev_hyphen = true;
-            continue;
-        }
-        return false;
-    }
-
-    true
-}
-
 /// Fetch keys from URL and parse all Ed25519 keys.
 async fn fetch_and_parse(url: &str) -> Result<Vec<SshEd25519PubKey>, String> {
     let body = reqwest::get(url)
         .await
+        .and_then(reqwest::Response::error_for_status)
         .map_err(|e| format!("fetch failed: {e}"))?
         .text()
         .await
         .map_err(|e| format!("read body failed: {e}"))?;
 
     shenan_proto::ssh::parse_ed25519_keys_required(&body).map_err(|e| e.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn valid_usernames() {
-        assert!(is_valid_github_username("alice"));
-        assert!(is_valid_github_username("bob-123"));
-        assert!(is_valid_github_username("A-B-C"));
-    }
-
-    #[test]
-    fn invalid_usernames() {
-        assert!(!is_valid_github_username(""));
-        assert!(!is_valid_github_username("alice/../../etc/passwd"));
-        assert!(!is_valid_github_username("user name"));
-        assert!(!is_valid_github_username("user.name"));
-        assert!(!is_valid_github_username("user@name"));
-        assert!(!is_valid_github_username("-alice"));
-        assert!(!is_valid_github_username("alice-"));
-        assert!(!is_valid_github_username("a".repeat(40).as_str()));
-        assert!(!is_valid_github_username("alice\nbob"));
-    }
 }

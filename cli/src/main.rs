@@ -6,6 +6,7 @@ mod identity;
 mod session;
 mod storage;
 
+use std::io::IsTerminal;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
@@ -120,7 +121,7 @@ async fn main() {
             relay,
         } => {
             let stdin =
-                !atty::is(atty::Stream::Stdin) && from_file.is_none() && key_values.is_empty();
+                !std::io::stdin().is_terminal() && from_file.is_none() && key_values.is_empty();
             commands::send::run(&to, key_values, from_file, stdin, relay).await
         }
         Commands::Receive {

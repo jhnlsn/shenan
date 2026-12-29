@@ -20,7 +20,7 @@ pub struct RelayArgs {
     #[arg(long, env = "SHENAN_TLS_KEY")]
     pub tls_key: Option<PathBuf>,
 
-    /// Allow plaintext WebSocket transport. Intended only for local development and tests.
+    /// Allow plaintext WebSocket transport on a loopback IP address for local tests.
     #[arg(long, env = "SHENAN_ALLOW_PLAINTEXT")]
     pub allow_plaintext: bool,
 
@@ -79,7 +79,20 @@ impl RelayConfig {
     pub fn validate_runtime(&self) -> std::io::Result<()> {
         match (&self.tls_cert, &self.tls_key) {
             (Some(_), Some(_)) => Ok(()),
-            (None, None) if self.allow_plaintext => Ok(()),
+            (None, None) if self.allow_plaintext => {
+                if self
+                    .bind
+                    .parse::<std::net::SocketAddr>()
+                    .is_ok_and(|addr| addr.ip().is_loopback())
+                {
+                    Ok(())
+                } else {
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        "plaintext requires a loopback address such as --bind 127.0.0.1:9000",
+                    ))
+                }
+            }
             (None, None) => Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 "TLS cert/key are required unless --allow-plaintext is set",
@@ -149,6 +162,20 @@ mod tests {
         assert!(cfg.validate_runtime().is_err());
 
         let cfg: RelayConfig = RelayArgs::parse_from(["shenan-relay", "--allow-plaintext"]).into();
-        assert!(cfg.validate_runtime().is_ok());
+        assert!(cfg.validate_runtime().is_err());
+    }
+
+    #[test]
+    fn plaintext_requires_loopback() {
+        for (bind, allowed) in [
+            ("127.0.0.1:9000", true),
+            ("[::1]:9000", true),
+            ("[::]:9000", false),
+            ("192.0.2.1:9000", false),
+        ] {
+            let cfg: RelayConfig =
+                RelayArgs::parse_from(["shenan-relay", "--allow-plaintext", "--bind", bind]).into();
+            assert_eq!(cfg.validate_runtime().is_ok(), allowed, "{bind}");
+        }
     }
 }
